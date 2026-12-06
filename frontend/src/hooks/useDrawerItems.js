@@ -6,7 +6,7 @@ import FavoriteBorderOutlinedIcon from '@mui/icons-material/FavoriteBorderOutlin
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import CollectionsBookmarkOutlinedIcon from '@mui/icons-material/CollectionsBookmarkOutlined';
-import TimelineIcon from '@mui/icons-material/Timeline';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 /**
  * Itens disponíveis para ALUNO e PROFESSOR (usuário "simples").
@@ -21,19 +21,19 @@ const ITENS_BASE = [
   { label: 'Favoritos', path: '/favoritos', Icon: FavoriteBorderOutlinedIcon },
 ];
 
-/** Itens extras, visíveis somente para ADMINISTRADOR. */
+/** Itens extras, visíveis somente para ADMIN. */
 const ITENS_ADMIN = [
-  { label: 'Estatísticas', path: '/admin/estatisticas', Icon: AdminPanelSettingsOutlinedIcon },
+  { label: 'Central de Admin', path: '/admin/dashboard', Icon: AdminPanelSettingsOutlinedIcon },
   { label: 'Gerenciar Usuários', path: '/admin/usuarios', Icon: GroupOutlinedIcon },
-  { label: 'Gerenciar Livros', path: '/admin/acervo', Icon: CollectionsBookmarkOutlinedIcon },
-  { label: 'Central de Logs', path: '/admin/auditoria', Icon: TimelineIcon},
+  { label: 'Gerenciar Livros', path: '/admin/livros', Icon: CollectionsBookmarkOutlinedIcon },
+  { label: 'Logs da aplicação', path: '/admin/logs', Icon: ReceiptLongOutlinedIcon },
 ];
 
 /**
  * Retorna a lista de itens do drawer de acordo com o perfil do usuário.
- * ALUNO/PROFESSOR veem só o essencial; ADMINISTRADOR vê tudo.
+ * ALUNO/PROFESSOR veem só o essencial; ADMIN vê tudo.
  *
- * @param {string} perfil - 'ALUNO' | 'PROFESSOR' | 'ADMINISTRADOR'
+ * @param {string} perfil - 'ALUNO' | 'PROFESSOR' | 'ADMIN'
  */
 export function useDrawerItems(perfil) {
   if (perfil === 'ADMIN') {
