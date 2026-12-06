@@ -3,8 +3,10 @@ package com.unichristus.projetointegrado.service;
 import com.unichristus.projetointegrado.domain.dto.user.UserCreateDTO;
 import com.unichristus.projetointegrado.domain.dto.user.UserResponseDTO;
 import com.unichristus.projetointegrado.domain.dto.user.UserUpdateDTO;
+import com.unichristus.projetointegrado.domain.model.TipoEventoAuditoria;
 import com.unichristus.projetointegrado.domain.model.TipoPerfil;
 import com.unichristus.projetointegrado.domain.model.User;
+import com.unichristus.projetointegrado.exception.BusinessRuleException;
 import com.unichristus.projetointegrado.exception.DuplicateResourceException;
 import com.unichristus.projetointegrado.exception.InvalidPasswordException;
 import com.unichristus.projetointegrado.exception.ResourceNotFoundException;
@@ -17,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.unichristus.projetointegrado.service.AuditoriaService;
 
 
 import java.nio.charset.StandardCharsets;
@@ -32,6 +35,7 @@ import java.util.regex.Pattern;
 @Service
 @Transactional(readOnly = true)
 public class UserService {
+    private AuditoriaService auditoriaService;
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
@@ -91,6 +95,9 @@ public class UserService {
 
         try {
             User salvo = repository.saveAndFlush(user);
+            auditoriaService.registrar(TipoEventoAuditoria.USUARIO_CRIADO, salvo.getId(),
+                    "Usuário cadastrado: %s (%s), perfil %s"
+                            .formatted(salvo.getNome(), salvo.getEmail(), salvo.getPerfil()));
             log.info("Usuario {} cadastrado com perfil {}", salvo.getId(), salvo.getPerfil());
             return toResponse(salvo);
         } catch (DataIntegrityViolationException ex) {
@@ -126,6 +133,8 @@ public class UserService {
     public UserResponseDTO atualizarUsuario(Long id, UserUpdateDTO dto) {
         User user = buscarEntidade(id);
         String novoEmail = normalizarEmail(dto.getEmail());
+        String nomeAntes = user.getNome();
+        String emailAntes = user.getEmail();
 
         if (repository.existsByEmailAndIdNot(novoEmail, id)) {
             throw new DuplicateResourceException("Email ja cadastrado: " + novoEmail);
@@ -135,7 +144,15 @@ public class UserService {
         user.setEmail(novoEmail);
 
         try {
-            return toResponse(repository.saveAndFlush(user));
+            User salvo = repository.saveAndFlush(user);
+            MudancasAuditoria mudancas = new MudancasAuditoria()
+                    .campo("nome", nomeAntes, salvo.getNome())
+                    .campo("e-mail", emailAntes, salvo.getEmail());
+            if (mudancas.houve()) {
+                auditoriaService.registrar(TipoEventoAuditoria.USUARIO_ATUALIZADO, id,
+                        "Dados do usuário %s atualizados — %s".formatted(salvo.getNome(), mudancas.texto()));
+            }
+            return toResponse(salvo);
         } catch (DataIntegrityViolationException ex) {
             throw new DuplicateResourceException("Email ja cadastrado: " + novoEmail);
         }
@@ -158,6 +175,8 @@ public class UserService {
         if (Boolean.TRUE.equals(user.getStatusAtivo())) {
             user.setStatusAtivo(Boolean.FALSE);
             repository.save(user);
+            auditoriaService.registrar(TipoEventoAuditoria.USUARIO_DESATIVADO, id,
+                    "Usuário desativado: %s".formatted(user.getNome()));
             log.info("Usuario desativado");
         }
     }
@@ -273,6 +292,28 @@ public class UserService {
         user.getMatricula(),
         user.getPerfil(),
         user.getStatusAtivo());
+    }
+
+    @Transactional
+    public UserResponseDTO alterarPerfil(Long id, TipoPerfil novoPerfil, Long solicitanteId) {
+        User user = buscarEntidade(id);
+
+        // Evita o administrador se rebaixar sem querer e ficar sem acesso.
+        if (user.getId().equals(solicitanteId)) {
+            throw new BusinessRuleException("Você não pode alterar o seu próprio perfil.");
+        }
+
+        TipoPerfil anterior = user.getPerfil();
+        if (anterior == novoPerfil) {
+            return toResponse(user); // nada mudou: não grava log
+        }
+
+        user.setPerfil(novoPerfil);
+        User salvo = repository.save(user);
+
+        auditoriaService.registrar(TipoEventoAuditoria.PERFIL_ALTERADO, id,
+                "Perfil de %s alterado: %s → %s".formatted(salvo.getNome(), anterior, novoPerfil));
+        return toResponse(salvo);
     }
 
 }

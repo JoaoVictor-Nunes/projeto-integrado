@@ -15,10 +15,7 @@ import com.unichristus.projetointegrado.domain.dto.material.DisciplinaResumoDTO;
 import com.unichristus.projetointegrado.domain.dto.material.LinkArquivoDTO;
 import com.unichristus.projetointegrado.domain.dto.material.MaterialRequestDTO;
 import com.unichristus.projetointegrado.domain.dto.material.MaterialResponseDTO;
-import com.unichristus.projetointegrado.domain.model.Disciplina;
-import com.unichristus.projetointegrado.domain.model.EtapaEnsino;
-import com.unichristus.projetointegrado.domain.model.Material;
-import com.unichristus.projetointegrado.domain.model.TipoAcesso;
+import com.unichristus.projetointegrado.domain.model.*;
 import com.unichristus.projetointegrado.exception.BusinessRuleException;
 import com.unichristus.projetointegrado.exception.ResourceNotFoundException;
 import com.unichristus.projetointegrado.repository.DisciplinaRepository;
@@ -43,7 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @Service
 public class MaterialService {
-
+    private final AuditoriaService auditoriaService;
     private static final Duration VALIDADE_LEITURA = Duration.ofMinutes(15);
     private static final Duration VALIDADE_CAPA = Duration.ofHours(1);
 
@@ -57,13 +54,24 @@ public class MaterialService {
                            DisciplinaRepository disciplinaRepository,
                            ArmazenamentoArquivoService armazenamento,
                            ArquivoValidator validator,
-                           HistoricoLeituraService historicoService) {
+                           HistoricoLeituraService historicoService,
+                           AuditoriaService auditoriaService) {
         this.materialRepository = materialRepository;
         this.disciplinaRepository = disciplinaRepository;
         this.armazenamento = armazenamento;
         this.validator = validator;
         this.historicoService = historicoService;
+        this.auditoriaService = auditoriaService;
     }
+
+    private String nomesDasDisciplinas(Material m) {
+        if (m.getDisciplinas() == null) return "";
+        return m.getDisciplinas().stream()
+                .map(Disciplina::getNome)
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .collect(Collectors.joining(", "));
+    }
+
 
     // ------------------------------------------------------------------
     // Consulta
@@ -118,18 +126,28 @@ public class MaterialService {
 
         // 2) Enviar os arquivos e 3) gravar no banco; se falhar, desfaz os envios
         List<String> enviados = new ArrayList<>();
+        Material salvo = materialRepository.save(material);
         try {
             material.setArquivoPdfUrl(enviarPdf(arquivo, enviados));
             material.setTamanhoMb(tamanhoEmMb(arquivo));
             if (tipoCapa != null) {
                 material.setCapaUrl(enviarCapa(capa, tipoCapa, enviados));
             }
-            return toResponse(materialRepository.save(material));
+            salvo = materialRepository.save(material);
         } catch (RuntimeException ex) {
             enviados.forEach(armazenamento::remover);
             throw ex;
         }
+
+        // A partir daqui o material JÁ está no banco: nada abaixo apaga arquivos.
+        auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_CRIADO, salvo.getId(),
+                "Material adicionado: \"%s\" (%s)".formatted(salvo.getTitulo(), salvo.getAutor()));
+
+        auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_CRIADO, salvo.getId(),
+                "Material adicionado: \"%s\" (%s)".formatted(salvo.getTitulo(), salvo.getAutor()));
+        return toResponse(salvo);
     }
+
 
     /**
      * Atualiza os dados e, só se vierem, troca o PDF e/ou a capa.
@@ -147,11 +165,19 @@ public class MaterialService {
         TipoImagem tipoCapa = trocaCapa ? validator.validarCapa(capa) : null;
         Set<Disciplina> disciplinas = carregarDisciplinas(dto.disciplinaIds());
 
+        // Valores de ANTES: aplicarDados altera o objeto, então guarde-os agora.
         String pdfAntigo = material.getArquivoPdfUrl();
         String capaAntiga = material.getCapaUrl();
+        String tituloAntes = material.getTitulo();
+        String autorAntes = material.getAutor();
+        String resumoAntes = material.getResumo();
+        EtapaEnsino etapaAntes = material.getEtapaEnsino();
+        String disciplinasAntes = nomesDasDisciplinas(material);
+
         aplicarDados(material, dto, disciplinas);
 
         List<String> enviados = new ArrayList<>();
+        Material salvo;
         try {
             if (trocaPdf) {
                 material.setArquivoPdfUrl(enviarPdf(arquivo, enviados));
@@ -160,20 +186,35 @@ public class MaterialService {
             if (trocaCapa) {
                 material.setCapaUrl(enviarCapa(capa, tipoCapa, enviados));
             }
-            Material salvo = materialRepository.save(material);
+            salvo = materialRepository.save(material);
+            MudancasAuditoria mudancas = new MudancasAuditoria()
+                    .campo("título", tituloAntes, salvo.getTitulo())
+                    .campo("autor", autorAntes, salvo.getAutor())
+                    .campo("etapa", etapaAntes, salvo.getEtapaEnsino())
+                    .alterado("resumo", resumoAntes, salvo.getResumo())
+                    .campo("disciplinas", disciplinasAntes, nomesDasDisciplinas(salvo))
+                    .ocorreu("PDF substituído", trocaPdf)
+                    .ocorreu("capa substituída", trocaCapa);
+            if (mudancas.houve()) {
+                auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_ATUALIZADO, salvo.getId(),
+                        "Material \"%s\" alterado — %s".formatted(salvo.getTitulo(), mudancas.texto()));
+            }
 
-            if (trocaPdf) {
-                armazenamento.remover(pdfAntigo);
-            }
-            if (trocaCapa) {
-                armazenamento.remover(capaAntiga);
-            }
-            return toResponse(salvo);
         } catch (RuntimeException ex) {
             enviados.forEach(armazenamento::remover);
             throw ex;
         }
+
+        // O banco já confirmou: agora é seguro apagar os arquivos antigos.
+        if (trocaPdf) {
+            armazenamento.remover(pdfAntigo);
+        }
+        if (trocaCapa) {
+            armazenamento.remover(capaAntiga);
+        }
+        return toResponse(salvo);
     }
+
 
     // ------------------------------------------------------------------
     // Exclusão
@@ -194,6 +235,8 @@ public class MaterialService {
             throw new BusinessRuleException(
                     "Não é possível excluir: o material possui registros vinculados (histórico ou favoritos).");
         }
+        auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_EXCLUIDO, id,
+                "Material excluído: \"%s\" (%s)".formatted(material.getTitulo(), material.getAutor()));
 
         armazenamento.remover(arquivo);
         armazenamento.remover(capa);
