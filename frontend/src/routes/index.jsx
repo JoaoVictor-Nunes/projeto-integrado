@@ -10,7 +10,7 @@ import Dashboard from "@/pages/admin/adminDashboard/Dashboard";
 import GestaoAcervo from "@/pages/admin/gestaoAcervo/GestaoAcervo";
 import GestaoUsuarios from "@/pages/admin/gestaoUsuarios/GestaoUsuarios";
 import PageNotFound from "@/pages/PageNotFound/PageNotFound";
-import Auditoria from "@/pages/admin/Auditoria/Auditoria";
+import LogsAuditoria from "@/pages/admin/Auditoria/LogsAuditoria";
 import { LandingPage } from "@/pages/landing/LandingHome";
 
 import RotasProtegidas from "./RotasProtegidas";
@@ -42,7 +42,7 @@ export const AppRoutes = () => {
       {/* Rotas Protegidas - Apenas Administrador */}
       <Route element={<RotasProtegidas allowedRoles={["ADMIN"]} />}>
         <Route path="/admin/acervo" element={<GestaoAcervo />} />
-        <Route path="/admin/auditoria" element={< Auditoria />} />
+        <Route path="/admin/logs" element={<LogsAuditoria />} />
         <Route path="/admin/usuarios" element={<GestaoUsuarios />} />
         <Route path="/admin/estatisticas" element={< Dashboard />} />
       </Route>
