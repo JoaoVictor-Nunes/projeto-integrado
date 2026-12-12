@@ -10,7 +10,7 @@ import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { useLogsAuditoria } from '@/hooks/useLogsAuditoria';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { ENTIDADES, EVENTOS, eventoDe } from './logs/eventosAuditoria';
+import { ENTIDADES, EVENTOS, eventoDe } from './eventosAuditoria';
 import { colors, radius } from '@/theme/tokens';
 
 const FILTROS_VAZIOS = { busca: '', tipo: '', entidade: '', inicio: '', fim: '' };
