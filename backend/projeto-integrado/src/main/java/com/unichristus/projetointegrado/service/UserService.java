@@ -19,13 +19,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.unichristus.projetointegrado.service.AuditoriaService;
+import com.unichristus.projetointegrado.exception.ArmazenamentoException;
+import com.unichristus.projetointegrado.service.ArquivoValidator.TipoImagem;
+import org.springframework.web.multipart.MultipartFile;
 
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -35,7 +39,7 @@ import java.util.regex.Pattern;
 @Service
 @Transactional(readOnly = true)
 public class UserService {
-    private AuditoriaService auditoriaService;
+    private final AuditoriaService auditoriaService;
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
@@ -68,12 +72,26 @@ public class UserService {
     private static final Pattern MINUSCULA = Pattern.compile("\\p{Ll}");
     private static final Pattern ESPECIAL = Pattern.compile("[^\\p{L}\\p{N}\\s]");
 
+    private static final Duration VALIDADE_FOTO = Duration.ofHours(1);
+
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
+    private final ArmazenamentoArquivoService armazenamento;
+    private final ArquivoValidator validator;
+    private final PasswordChangeService passwordChangeService;
+    private final EmailChangeService emailChangeService;
 
-    public UserService(UserRepository repository, PasswordEncoder passwordEncoder) {
+    public UserService(UserRepository repository, PasswordEncoder passwordEncoder,
+                       AuditoriaService auditoriaService, ArmazenamentoArquivoService armazenamento,
+                       ArquivoValidator validator, PasswordChangeService passwordChangeService,
+                       EmailChangeService emailChangeService) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
+        this.auditoriaService = auditoriaService;
+        this.armazenamento = armazenamento;
+        this.validator = validator;
+        this.passwordChangeService = passwordChangeService;
+        this.emailChangeService = emailChangeService;
     }
 
     @Transactional
@@ -129,8 +147,15 @@ public class UserService {
         }
     }
 
+    /**
+     * Atualiza nome e e-mail.
+     * Quando o próprio usuário troca o e-mail, a troca NÃO é feita na hora: um
+     * link de confirmação vai para o e-mail novo (EmailChangeService) e a
+     * resposta volta com o e-mail antigo. Um administrador editando outra
+     * pessoa troca o e-mail direto.
+     */
     @Transactional
-    public UserResponseDTO atualizarUsuario(Long id, UserUpdateDTO dto) {
+    public UserResponseDTO atualizarUsuario(Long id, UserUpdateDTO dto, Long solicitanteId) {
         User user = buscarEntidade(id);
         String novoEmail = normalizarEmail(dto.getEmail());
         String nomeAntes = user.getNome();
@@ -140,8 +165,13 @@ public class UserService {
             throw new DuplicateResourceException("Email ja cadastrado: " + novoEmail);
         }
 
+        boolean trocaEmail = !novoEmail.equals(emailAntes);
+        boolean exigeConfirmacao = trocaEmail && id.equals(solicitanteId);
+
         user.setNome(dto.getNome().trim());
-        user.setEmail(novoEmail);
+        if (!exigeConfirmacao) {
+            user.setEmail(novoEmail);
+        }
 
         try {
             User salvo = repository.saveAndFlush(user);
@@ -151,6 +181,9 @@ public class UserService {
             if (mudancas.houve()) {
                 auditoriaService.registrar(TipoEventoAuditoria.USUARIO_ATUALIZADO, id,
                         "Dados do usuário %s atualizados — %s".formatted(salvo.getNome(), mudancas.texto()));
+            }
+            if (exigeConfirmacao) {
+                emailChangeService.solicitar(salvo, novoEmail);
             }
             return toResponse(salvo);
         } catch (DataIntegrityViolationException ex) {
@@ -216,9 +249,12 @@ public class UserService {
         log.info("Logout do usuario {}", user.getId());
     }
 
-    /** Troca a senha do usuário autenticado, exigindo a senha atual. */
-    @Transactional
-    public void alterarSenha(String email, String senhaAtual, String novaSenha) {
+    /**
+     * Pede a troca de senha do usuário autenticado, exigindo a senha atual.
+     * A senha NÃO é trocada aqui: um link de confirmação é enviado ao e-mail
+     * da conta e a troca só acontece quando ele é aberto (PasswordChangeService).
+     */
+    public void solicitarTrocaSenha(String email, String senhaAtual, String novaSenha) {
         User user = buscarPorEmail(email);
 
         if (!passwordEncoder.matches(senhaAtual, user.getSenhaHash())) {
@@ -229,9 +265,42 @@ public class UserService {
         }
         validarSenha(novaSenha);
 
-        user.setSenhaHash(passwordEncoder.encode(novaSenha));
-        repository.save(user);
-        log.info("Senha alterada pelo usuario {}", user.getId());
+        passwordChangeService.solicitar(user, passwordEncoder.encode(novaSenha));
+    }
+
+    /** Troca a foto de perfil do usuário autenticado. */
+    @Transactional
+    public UserResponseDTO atualizarFoto(String email, MultipartFile foto) {
+        User user = buscarPorEmail(email);
+        TipoImagem tipo = validator.validarFotoPerfil(foto);
+
+        String chave = "fotos-perfil/%s.%s".formatted(UUID.randomUUID(), tipo.extensao());
+        armazenamento.enviar(chave, foto, tipo.contentType());
+
+        String fotoAntiga = user.getFotoChave();
+        user.setFotoChave(chave);
+        try {
+            repository.saveAndFlush(user);
+        } catch (RuntimeException ex) {
+            armazenamento.remover(chave);
+            throw ex;
+        }
+        armazenamento.remover(fotoAntiga);
+        log.info("Foto de perfil atualizada pelo usuario {}", user.getId());
+        return toResponse(user);
+    }
+
+    /** Remove a foto de perfil do usuário autenticado. */
+    @Transactional
+    public UserResponseDTO removerFoto(String email) {
+        User user = buscarPorEmail(email);
+        String fotoAntiga = user.getFotoChave();
+        if (fotoAntiga != null) {
+            user.setFotoChave(null);
+            repository.save(user);
+            armazenamento.remover(fotoAntiga);
+        }
+        return toResponse(user);
     }
 
     private User buscarPorEmail(String email) {
@@ -284,14 +353,28 @@ public class UserService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private UserResponseDTO toResponse(User user) {
+    public UserResponseDTO toResponse(User user) {
         return new UserResponseDTO(
         user.getId(),
         user.getNome(),
         user.getEmail(),
         user.getMatricula(),
         user.getPerfil(),
-        user.getStatusAtivo());
+        user.getStatusAtivo(),
+        gerarUrlFoto(user));
+    }
+
+    /** Link temporário da foto. Se o MinIO falhar, segue sem foto em vez de quebrar login/perfil. */
+    private String gerarUrlFoto(User user) {
+        if (user.getFotoChave() == null || user.getFotoChave().isBlank()) {
+            return null;
+        }
+        try {
+            return armazenamento.gerarUrlLeitura(user.getFotoChave(), VALIDADE_FOTO, false, null);
+        } catch (ArmazenamentoException ex) {
+            log.warn("Nao foi possivel gerar o link da foto do usuario {}", user.getId(), ex);
+            return null;
+        }
     }
 
     @Transactional

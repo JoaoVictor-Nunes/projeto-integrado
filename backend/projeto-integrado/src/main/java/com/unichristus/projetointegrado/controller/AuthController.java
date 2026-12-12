@@ -14,6 +14,10 @@ import com.unichristus.projetointegrado.domain.dto.user.UserResponseDTO;
 import com.unichristus.projetointegrado.security.JwtService;
 import com.unichristus.projetointegrado.security.UserDetailsImpl;
 import com.unichristus.projetointegrado.security.UserDetailsServiceImpl;
+import com.unichristus.projetointegrado.domain.dto.auth.ConfirmarTrocaSenhaRequestDTO;
+import com.unichristus.projetointegrado.domain.dto.auth.ConfirmarTrocaEmailRequestDTO;
+import com.unichristus.projetointegrado.service.EmailChangeService;
+import com.unichristus.projetointegrado.service.PasswordChangeService;
 import com.unichristus.projetointegrado.service.PasswordResetService;
 import com.unichristus.projetointegrado.service.RegisterEmailVerificationService;
 import com.unichristus.projetointegrado.service.UserService;
@@ -42,19 +46,25 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final RegisterEmailVerificationService registerEmailVerificationService;
     private final UserService userService;
+    private final PasswordChangeService passwordChangeService;
+    private final EmailChangeService emailChangeService;
 
     public AuthController(AuthenticationManager authenticationManager,
                           UserDetailsServiceImpl userDetailsService,
                           JwtService jwtService,
                           PasswordResetService passwordResetService,
                           RegisterEmailVerificationService registerEmailVerificationService,
-                          UserService userService) {
+                          UserService userService,
+                          PasswordChangeService passwordChangeService,
+                          EmailChangeService emailChangeService) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtService = jwtService;
         this.passwordResetService = passwordResetService;
         this.registerEmailVerificationService = registerEmailVerificationService;
         this.userService = userService;
+        this.passwordChangeService = passwordChangeService;
+        this.emailChangeService = emailChangeService;
     }
 
     /**
@@ -74,9 +84,7 @@ public class AuthController {
         String refreshToken = jwtService.gerarRefreshToken(user.getEmail());
         userService.registrarRefreshToken(user.getEmail(), refreshToken);
 
-        UserResponseDTO userResponse = new UserResponseDTO(
-                user.getId(), user.getNome(), user.getEmail(),
-                user.getMatricula(), user.getPerfil(), user.getStatusAtivo());
+        UserResponseDTO userResponse = userService.toResponse(user);
 
         return ResponseEntity.ok(new LoginResponseDTO(accessToken, refreshToken, userResponse));
     }
@@ -132,6 +140,26 @@ public class AuthController {
     }
 
     /**
+     * POST /auth/confirmar-troca-senha
+     * Público: aberto pelo link enviado ao e-mail. Só aqui a senha é trocada.
+     */
+    @PostMapping("/confirmar-troca-senha")
+    public ResponseEntity<Void> confirmarTrocaSenha(@Valid @RequestBody ConfirmarTrocaSenhaRequestDTO dto) {
+        passwordChangeService.confirmar(dto.token());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * POST /auth/confirmar-troca-email
+     * Público: aberto pelo link enviado ao e-mail novo. Só aqui o e-mail é trocado.
+     */
+    @PostMapping("/confirmar-troca-email")
+    public ResponseEntity<Void> confirmarTrocaEmail(@Valid @RequestBody ConfirmarTrocaEmailRequestDTO dto) {
+        emailChangeService.confirmar(dto.token());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * POST /auth/refresh-token
      * Gera um novo access token a partir de um refresh token ainda válido.
      */
@@ -170,8 +198,6 @@ public class AuthController {
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
         var user = userDetails.getUser();
 
-        return ResponseEntity.ok(new UserResponseDTO(
-                user.getId(), user.getNome(), user.getEmail(),
-                user.getMatricula(), user.getPerfil(), user.getStatusAtivo()));
+        return ResponseEntity.ok(userService.toResponse(user));
     }
 }

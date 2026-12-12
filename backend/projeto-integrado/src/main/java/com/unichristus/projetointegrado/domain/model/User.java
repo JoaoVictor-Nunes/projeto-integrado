@@ -45,4 +45,8 @@ public class User {
      */
     @Column(name = "refresh_token_hash", length = 64)
     private String refreshTokenHash;
+
+    /** Chave da foto de perfil no MinIO (ex.: "fotos-perfil/uuid.jpg"). Nulo = sem foto. */
+    @Column(name = "foto_chave")
+    private String fotoChave;
 }

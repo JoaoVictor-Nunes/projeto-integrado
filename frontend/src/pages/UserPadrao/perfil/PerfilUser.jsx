@@ -61,7 +61,9 @@ const PerfilUsuario = () => {
           nome={user?.nome}
           perfilLabel={perfilLabel}
           matricula={user?.matricula}
-          onErroFoto={(mensagem) => form.notificar('error', mensagem)}
+          fotoUrl={user?.fotoUrl}
+          onFotoAlterada={refreshUser}
+          onNotificar={form.notificar}
         />
 
         <Separador />
@@ -111,7 +113,7 @@ const PerfilUsuario = () => {
 
         <Separador />
 
-        <Secao titulo="Alterar senha" descricao="Preencha apenas se quiser trocar a sua senha.">
+        <Secao titulo="Alterar senha" descricao="Preencha apenas se quiser trocar a sua senha. Por segurança, a troca só é feita depois que você confirmar pelo link enviado ao seu e-mail.">
           <Box sx={gridSx}>
             <CampoPerfil
               label="Senha atual"
@@ -169,7 +171,7 @@ const PerfilUsuario = () => {
 
       <Snackbar
         open={Boolean(form.feedback)}
-        autoHideDuration={5000}
+        autoHideDuration={form.feedback?.tipo === 'info' ? 10000 : 5000}
         onClose={(_, motivo) => {
           if (motivo !== 'clickaway') form.fecharFeedback();
         }}

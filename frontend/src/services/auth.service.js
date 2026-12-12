@@ -38,23 +38,6 @@ export const authService = {
     return { token: access_token, access_token, refresh_token, user };
   },
 
-  /**
-   * Cadastra um novo usuário chamando o endpoint real do RF001.
-   * Mantém o nome "register" para não quebrar quem já chama authService.register,
-   * mas por baixo usa o mesmo endpoint de cadastro de usuários (/api/users).
-   */
-  async register(userData) {
-    const response = await api.post("/users", {
-      nome: userData.nome,
-      email: userData.email,
-      matricula: userData.matricula,
-      senha: userData.password ?? userData.senha,
-      perfil: userData.tipoPerfil ?? userData.perfil,
-    });
-
-    return { success: true, usuario: response.data };
-  },
-
   /** Solicita o código de confirmação de e-mail do cadastro. */
   async requestRegisterCode({ nome, email, senha, perfil }) {
     await api.post("/auth/register/request-code", { nome, email, senha, perfil });

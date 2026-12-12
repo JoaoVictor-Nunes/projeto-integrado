@@ -76,23 +76,49 @@ export const usePerfilForm = (user, refreshUser) => {
     setLoading(true);
     setFeedback(null);
     let dadosSalvos = false;
+    let emailPendente = null;
 
     try {
       if (dadosAlterados) {
-        await atualizarUsuario(user.id, {
+        const emailPedido = dados.email.trim();
+        const salvo = await atualizarUsuario(user.id, {
           nome: dados.nome.trim(),
-          email: dados.email.trim(),
+          email: emailPedido,
         });
         dadosSalvos = true;
+
+        // O backend só troca o e-mail depois da confirmação pelo link enviado
+        // ao e-mail novo: até lá, a conta continua com o e-mail antigo.
+        if (salvo.email.toLowerCase() !== emailPedido.toLowerCase()) {
+          emailPendente = emailPedido;
+          setDados({ nome: salvo.nome, email: salvo.email });
+        }
       }
 
       if (senhaPreenchida) {
+        // A senha só muda depois que o usuário clicar no link enviado por e-mail.
         await alterarSenha({ senhaAtual: senhas.atual, novaSenha: senhas.nova });
         setSenhas(SENHAS_VAZIAS);
       }
 
       await refreshUser();
-      setFeedback({ tipo: 'success', mensagem: 'Alterações salvas com sucesso.' });
+
+      const avisos = [];
+      if (emailPendente) {
+        avisos.push(
+          `Enviamos um link de confirmação para ${emailPendente}. O e-mail da conta só será trocado depois que você clicar nele.`,
+        );
+      }
+      if (senhaPreenchida) {
+        avisos.push(
+          `Enviamos um link de confirmação para ${user.email}. Sua senha só será alterada depois que você clicar nele.`,
+        );
+      }
+      setFeedback(
+        avisos.length
+          ? { tipo: 'info', mensagem: avisos.join(' ') }
+          : { tipo: 'success', mensagem: 'Alterações salvas com sucesso.' },
+      );
     } catch (err) {
       // Se os dados já foram gravados e só a senha falhou, mantém o contexto em dia.
       if (dadosSalvos) await refreshUser().catch(() => {});

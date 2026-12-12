@@ -12,7 +12,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.bind.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -47,14 +50,26 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<UserResponseDTO> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<UserResponseDTO> buscarPorId(@PathVariable Long id,
+                                                       @AuthenticationPrincipal UserDetailsImpl principal) {
+        exigirProprioUsuarioOuAdmin(id, principal);
         return ResponseEntity.ok(service.buscarPorId(id));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<UserResponseDTO> atualizar(@PathVariable Long id,
-                                                     @Valid @RequestBody UserUpdateDTO dto) {
-        return ResponseEntity.ok(service.atualizarUsuario(id, dto));
+                                                     @Valid @RequestBody UserUpdateDTO dto,
+                                                     @AuthenticationPrincipal UserDetailsImpl principal) {
+        exigirProprioUsuarioOuAdmin(id, principal);
+        return ResponseEntity.ok(service.atualizarUsuario(id, dto, principal.getUser().getId()));
+    }
+
+    /** Só o dono da conta ou um administrador pode ver/editar um usuário pelo id. */
+    private void exigirProprioUsuarioOuAdmin(Long id, UserDetailsImpl principal) {
+        var logado = principal.getUser();
+        if (!logado.getId().equals(id) && logado.getPerfil() != TipoPerfil.ADMIN) {
+            throw new AccessDeniedException("Você não tem permissão para acessar este usuário.");
+        }
     }
 
     /**
@@ -70,14 +85,29 @@ public class UserController {
 
     /**
      * PUT /api/users/senha
-     * Troca a senha do usuário autenticado. Senha atual incorreta responde 422
-     * (e não 401) para o front não confundir com sessão expirada.
+     * Pede a troca de senha do usuário autenticado. A senha NÃO muda na hora:
+     * responde 202 e envia um link de confirmação para o e-mail da conta.
+     * Senha atual incorreta responde 422 (e não 401) para o front não
+     * confundir com sessão expirada.
      */
     @PutMapping("/senha")
     public ResponseEntity<Void> alterarSenha(Authentication authentication,
                                              @Valid @RequestBody UserChangePasswordDTO dto) {
-        service.alterarSenha(authentication.getName(), dto.senhaAtual(), dto.novaSenha());
-        return ResponseEntity.noContent().build();
+        service.solicitarTrocaSenha(authentication.getName(), dto.senhaAtual(), dto.novaSenha());
+        return ResponseEntity.accepted().build();
+    }
+
+    /** PUT /api/users/foto (multipart, parte "foto") — troca a foto do usuário autenticado. */
+    @PutMapping(value = "/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UserResponseDTO> atualizarFoto(Authentication authentication,
+                                                         @RequestPart("foto") MultipartFile foto) {
+        return ResponseEntity.ok(service.atualizarFoto(authentication.getName(), foto));
+    }
+
+    /** DELETE /api/users/foto — remove a foto do usuário autenticado. */
+    @DeleteMapping("/foto")
+    public ResponseEntity<UserResponseDTO> removerFoto(Authentication authentication) {
+        return ResponseEntity.ok(service.removerFoto(authentication.getName()));
     }
 
     @DeleteMapping("/{id}")

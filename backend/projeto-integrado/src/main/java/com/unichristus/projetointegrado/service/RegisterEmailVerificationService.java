@@ -3,6 +3,7 @@ package com.unichristus.projetointegrado.service;
 import com.unichristus.projetointegrado.domain.dto.auth.RegisterEmailVerificationRequestDTO;
 import com.unichristus.projetointegrado.domain.dto.user.UserResponseDTO;
 import com.unichristus.projetointegrado.domain.model.TipoPerfil;
+import com.unichristus.projetointegrado.exception.BusinessRuleException;
 import com.unichristus.projetointegrado.exception.DuplicateResourceException;
 import com.unichristus.projetointegrado.exception.InvalidPasswordException;
 import com.unichristus.projetointegrado.repository.UserRepository;
@@ -43,6 +44,12 @@ public class RegisterEmailVerificationService {
 
     public void solicitarCodigo(RegisterEmailVerificationRequestDTO dto) {
         String email = normalize(dto.email());
+        if (dto.perfil() != TipoPerfil.ALUNO) {
+            // Professor e administrador só podem ser definidos por um administrador
+            // (Gestão de Usuários). O cadastro público cria apenas alunos.
+            throw new BusinessRuleException("O cadastro público é apenas para alunos. "
+                    + "Contas de professor são criadas pela administração da biblioteca.");
+        }
         validarSenha(dto.senha());
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("Email ja cadastrado: " + email);

@@ -1,44 +1,65 @@
-import { useEffect, useRef, useState } from 'react';
-import { Avatar, Box, Button, Typography } from '@mui/material';
+import { useRef, useState } from 'react';
+import { Avatar, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { colors } from '@/theme/tokens';
+import { enviarFotoPerfil, removerFotoPerfil } from '@/services/user.service';
 import { botaoPrimarioSx, botaoSecundarioSx } from './perfil.styles';
 
-const TAMANHO_MAX_FOTO = 2 * 1024 * 1024; // 2 MB
+const TAMANHO_MAX_FOTO = 2 * 1024 * 1024; // 2 MB (mesmo limite do backend)
+const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
+
+const extrairMensagem = (err, padrao) => {
+  const data = err?.response?.data;
+  if (data?.erros) return Object.values(data.erros).join(' | ');
+  return data?.detail || padrao;
+};
 
 /**
  * Avatar + identificação do usuário + botões de foto.
  *
- * A foto é apenas uma PRÉVIA local (não é enviada ao servidor), porque a API
- * ainda não tem endpoint de upload. Quando existir, é só enviar `file` dentro
- * de `handleFoto` e guardar a URL retornada.
+ * A foto é enviada ao backend (PUT /users/foto), que guarda no MinIO. Depois
+ * de enviar/remover, `onFotoAlterada` recarrega o usuário no contexto, então
+ * a nova foto aparece aqui e no cabeçalho do app.
  */
-export const CabecalhoPerfil = ({ nome, perfilLabel, matricula, onErroFoto }) => {
+export const CabecalhoPerfil = ({ nome, perfilLabel, matricula, fotoUrl, onFotoAlterada, onNotificar }) => {
   const inputRef = useRef(null);
-  const [fotoUrl, setFotoUrl] = useState(null);
+  const [enviando, setEnviando] = useState(false);
 
-  // Libera a URL temporária da prévia anterior (ao trocar ou desmontar).
-  useEffect(
-    () => () => {
-      if (fotoUrl) URL.revokeObjectURL(fotoUrl);
-    },
-    [fotoUrl],
-  );
+  const executar = async (acao, mensagemSucesso, mensagemErro) => {
+    setEnviando(true);
+    try {
+      await acao();
+      await onFotoAlterada?.();
+      onNotificar?.('success', mensagemSucesso);
+    } catch (err) {
+      onNotificar?.('error', extrairMensagem(err, mensagemErro));
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const handleFoto = (e) => {
     const file = e.target.files?.[0];
     e.target.value = ''; // permite escolher o mesmo arquivo de novo
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      onErroFoto?.('Escolha um arquivo de imagem (JPG, PNG ou WEBP).');
+    if (!TIPOS_ACEITOS.includes(file.type)) {
+      onNotificar?.('error', 'Escolha uma imagem JPG, PNG ou WEBP.');
       return;
     }
     if (file.size > TAMANHO_MAX_FOTO) {
-      onErroFoto?.('A foto deve ter no máximo 2 MB.');
+      onNotificar?.('error', 'A foto deve ter no máximo 2 MB.');
       return;
     }
-    setFotoUrl(URL.createObjectURL(file));
+
+    executar(
+      () => enviarFotoPerfil(file),
+      'Foto de perfil atualizada.',
+      'Não foi possível enviar a foto. Tente novamente.',
+    );
   };
+
+  const handleRemover = () =>
+    executar(removerFotoPerfil, 'Foto de perfil removida.', 'Não foi possível remover a foto. Tente novamente.');
 
   return (
     <Box
@@ -85,7 +106,7 @@ export const CabecalhoPerfil = ({ nome, perfilLabel, matricula, onErroFoto }) =>
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp"
           hidden
           aria-label="Escolher foto do perfil"
           onChange={handleFoto}
@@ -94,16 +115,18 @@ export const CabecalhoPerfil = ({ nome, perfilLabel, matricula, onErroFoto }) =>
           type="button"
           variant="contained"
           disableElevation
+          disabled={enviando}
+          startIcon={enviando ? <CircularProgress size={16} color="inherit" /> : undefined}
           onClick={() => inputRef.current?.click()}
           sx={botaoPrimarioSx}
         >
-          Enviar nova foto
+          {enviando ? 'Enviando...' : 'Enviar nova foto'}
         </Button>
         <Button
           type="button"
           variant="outlined"
-          disabled={!fotoUrl}
-          onClick={() => setFotoUrl(null)}
+          disabled={!fotoUrl || enviando}
+          onClick={handleRemover}
           sx={botaoSecundarioSx}
         >
           Remover foto
