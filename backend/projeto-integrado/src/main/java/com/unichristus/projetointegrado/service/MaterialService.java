@@ -22,6 +22,7 @@ import com.unichristus.projetointegrado.repository.DisciplinaRepository;
 import com.unichristus.projetointegrado.repository.MaterialRepository;
 import com.unichristus.projetointegrado.service.ArquivoValidator.TipoArquivo;
 import com.unichristus.projetointegrado.service.ArquivoValidator.TipoImagem;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -193,7 +194,7 @@ public class MaterialService {
                     .campo("etapa", etapaAntes, salvo.getEtapaEnsino())
                     .alterado("resumo", resumoAntes, salvo.getResumo())
                     .campo("disciplinas", disciplinasAntes, nomesDasDisciplinas(salvo))
-                    .ocorreu("PDF substituído", trocaPdf)
+                    .ocorreu("PDF substituído", trocaArquivo)
                     .ocorreu("capa substituída", trocaCapa);
             if (mudancas.houve()) {
                 auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_ATUALIZADO, salvo.getId(),
@@ -206,7 +207,7 @@ public class MaterialService {
         }
 
         // O banco já confirmou: agora é seguro apagar os arquivos antigos.
-        if (trocaPdf) {
+        if (trocaArquivo) {
             armazenamento.remover(pdfAntigo);
         }
         if (trocaCapa) {
@@ -238,7 +239,7 @@ public class MaterialService {
         }
         auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_EXCLUIDO, id,
                 "Material excluído: \"%s\" (%s)".formatted(material.getTitulo(), material.getAutor()));
-
+    }
     /** Reativa um material previamente inativado. */
     @Transactional
     public MaterialResponseDTO reativar(Long id) {
