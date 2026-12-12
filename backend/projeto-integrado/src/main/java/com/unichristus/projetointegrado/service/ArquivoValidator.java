@@ -12,6 +12,7 @@ public class ArquivoValidator {
 
     private static final long TAMANHO_MAXIMO_PDF = 50L * 1024 * 1024;
     private static final long TAMANHO_MAXIMO_CAPA = 5L * 1024 * 1024;
+    private static final long TAMANHO_MAXIMO_FOTO = 2L * 1024 * 1024;
 
     private static final byte[] ASSINATURA_PDF = {'%', 'P', 'D', 'F', '-'};
     private static final byte[] ASSINATURA_ZIP = {'P', 'K', 0x03, 0x04};
@@ -53,7 +54,15 @@ public class ArquivoValidator {
     }
 
     public TipoImagem validarCapa(MultipartFile arquivo) {
-        validarPresencaETamanho(arquivo, TAMANHO_MAXIMO_CAPA);
+        return validarImagem(arquivo, TAMANHO_MAXIMO_CAPA, "A capa deve ser uma imagem JPEG, PNG ou WebP.");
+    }
+
+    public TipoImagem validarFotoPerfil(MultipartFile arquivo) {
+        return validarImagem(arquivo, TAMANHO_MAXIMO_FOTO, "A foto deve ser uma imagem JPEG, PNG ou WebP.");
+    }
+
+    private TipoImagem validarImagem(MultipartFile arquivo, long tamanhoMaximo, String mensagemErro) {
+        validarPresencaETamanho(arquivo, tamanhoMaximo);
         byte[] h = cabecalho(arquivo);
 
         if (comecaCom(h, ASSINATURA_JPEG)) {
@@ -67,7 +76,7 @@ public class ArquivoValidator {
                 && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P') {
             return new TipoImagem("webp", "image/webp");
         }
-        throw new BusinessRuleException("A capa deve ser uma imagem JPEG, PNG ou WebP.");
+        throw new BusinessRuleException(mensagemErro);
     }
 
     private void validarPresencaETamanho(MultipartFile arquivo, long maximo) {

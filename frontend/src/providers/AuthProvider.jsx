@@ -64,10 +64,6 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  const register = async (userData) => {
-    return await authService.register(userData);
-  };
-
   const logout = async () => {
     try {
       // Pede ao servidor para descartar o refresh token. Se falhar (sem rede,
@@ -103,7 +99,6 @@ export const AuthProvider = ({ children }) => {
         user,
         isAuthenticated: !!user,
         login,
-        register,
         logout,
         refreshUser,
       }}

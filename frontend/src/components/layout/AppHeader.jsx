@@ -104,6 +104,8 @@ export const AppHeader = ({ user, searchValue, onSearchChange }) => {
           }}
         >
           <Avatar
+            src={user?.fotoUrl ?? undefined}
+            alt={user?.nome ? `Foto de ${user.nome}` : undefined}
             sx={{
               width: 32,
               height: 32,

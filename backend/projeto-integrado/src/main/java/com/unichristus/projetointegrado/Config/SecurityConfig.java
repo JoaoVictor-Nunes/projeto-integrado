@@ -47,7 +47,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         // --- Somente administrador ---
                         .requestMatchers("/api/auditoria", "/api/auditoria/**").hasRole("ADMIN")
-                        // Alterar o perfil de alguém precisa vir ANTES do permitAll de /api/users.
+                        // Alterar o perfil de alguém: só administrador (vem antes das regras de /api/users).
                         .requestMatchers(HttpMethod.PATCH, "/api/users/*/perfil").hasRole("ADMIN")
                         // --- Acervo e disciplinas: ler = usuário logado; escrever = administrador ---
                         .requestMatchers(HttpMethod.GET,
@@ -58,12 +58,18 @@ public class SecurityConfig {
                                 "/api/disciplinas", "/api/disciplinas/**").hasRole("ADMIN")
 
                         // --- Usuários ---
-                        // Estas duas agem sobre o usuário do token: vêm antes do permitAll abaixo.
-                        .requestMatchers("/api/users/logout", "/api/users/senha").authenticated()
-                        // ATENÇÃO: libera TUDO em /api/users sem login (inclusive listar, editar e
-                        // desativar). O cadastro público precisa ficar aberto, o resto deveria ser
-                        // restrito. Ver o aviso na resposta.
-                        .requestMatchers("/api/users", "/api/users/**").permitAll()
+                        // Estas agem sobre o usuário do token: vêm antes das regras por id abaixo.
+                        .requestMatchers("/api/users/logout", "/api/users/senha", "/api/users/foto").authenticated()
+                        // Criar usuário direto (sem confirmar e-mail) é só para o administrador.
+                        // O cadastro público passa por /api/auth/register/request-code + verify-code.
+                        .requestMatchers(HttpMethod.POST, "/api/users").hasRole("ADMIN")
+                        // Listar e desativar usuários: só administrador.
+                        .requestMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/*").hasRole("ADMIN")
+                        // Ver e editar um usuário: precisa estar logado; o UserController
+                        // ainda confere se é o próprio usuário ou um administrador.
+                        .requestMatchers(HttpMethod.GET, "/api/users/*").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/users/*").authenticated()
 
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

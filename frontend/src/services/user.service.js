@@ -32,12 +32,40 @@ export async function desativarUsuario(id) {
 }
 
 /**
- * Altera a senha do usuário autenticado (PUT /users/senha).
- * O backend identifica o usuário pelo token e responde 422 se a senha atual
- * estiver errada ou a nova senha não atender às regras.
+ * Pede a troca de senha do usuário autenticado (PUT /users/senha → 202).
+ * A senha NÃO muda na hora: o backend envia um link de confirmação para o
+ * e-mail da conta, e só ao abrir o link a senha é trocada.
+ * Responde 422 se a senha atual estiver errada ou a nova não atender às regras.
  */
 export async function alterarSenha({ senhaAtual, novaSenha }) {
   await api.put("/users/senha", { senhaAtual, novaSenha });
+}
+
+/** Confirma a troca de senha com o token do link enviado por e-mail (rota pública). */
+export async function confirmarTrocaSenha(token) {
+  await api.post("/auth/confirmar-troca-senha", { token }, { skipGlobalError: true });
+}
+
+/** Confirma a troca de e-mail com o token do link enviado ao e-mail novo (rota pública). */
+export async function confirmarTrocaEmail(token) {
+  await api.post("/auth/confirmar-troca-email", { token }, { skipGlobalError: true });
+}
+
+/** Envia uma nova foto de perfil (PUT /users/foto, multipart). Retorna o usuário atualizado. */
+export async function enviarFotoPerfil(arquivo) {
+  const form = new FormData();
+  form.append("foto", arquivo);
+  const response = await api.put("/users/foto", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    skipGlobalError: true,
+  });
+  return response.data;
+}
+
+/** Remove a foto de perfil do usuário autenticado. */
+export async function removerFotoPerfil() {
+  const response = await api.delete("/users/foto", { skipGlobalError: true });
+  return response.data;
 }
 
 /**

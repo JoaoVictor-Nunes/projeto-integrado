@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import Auth from "@/pages/auth/Auth";
+import ConfirmarTrocaSenha from "@/pages/auth/ConfirmarTrocaSenha";
+import ConfirmarTrocaEmail from "@/pages/auth/ConfirmarTrocaEmail";
 import Home from "@/pages/home/Home";
 import Favoritos from "@/pages/UserPadrao/favoritos/Favoritos";
 import Historico from "@/pages/UserPadrao/historico/Historico";
@@ -25,6 +27,8 @@ export const AppRoutes = () => {
 
       {/* Rotas Públicas */}
       <Route path="/login" element={<Auth />} />
+      <Route path="/confirmar-troca-senha" element={<ConfirmarTrocaSenha />} />
+      <Route path="/confirmar-troca-email" element={<ConfirmarTrocaEmail />} />
       <Route path="/" element={<LandingPage />} />
 
       {/* Rotas Protegidas - Usuário / Aluno / Professor */}

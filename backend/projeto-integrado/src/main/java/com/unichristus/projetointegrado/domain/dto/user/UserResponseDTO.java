@@ -20,4 +20,7 @@ public class UserResponseDTO {
     private TipoPerfil perfil;
 
     private Boolean statusAtivo;
+
+    /** Link temporário (1 h) da foto de perfil; nulo quando o usuário não tem foto. */
+    private String fotoUrl;
 }

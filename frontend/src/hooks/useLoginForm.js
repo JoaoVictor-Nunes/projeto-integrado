@@ -6,7 +6,7 @@ import { authService } from '@/services/auth.service';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const useLoginForm = (onSuccess) => {
-  const { login, register } = useAuth();
+  const { login } = useAuth();
 
   const [loginData, setLoginData] = useState({ identificador: '', senha: '' });
   // Campo "matricula" removido: agora é gerado automaticamente pelo backend.
