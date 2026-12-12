@@ -59,6 +59,8 @@ public class DataInitializer {
             corrigirIdDisciplinas(jdbcTemplate);
 
             Map<String, String> disciplinas = Map.of(
+                    "Artes", "Artes visuais, música, teatro, dança e a expressão artística ao longo da história e das culturas.",
+                    "Ciências", "Fenômenos da natureza, seres vivos, corpo humano, matéria, energia e o método científico.",
                     "Geografia", "Espaço geográfico, paisagens, territórios, clima e relações entre sociedade e natureza.",
                     "História", "Estudo das sociedades humanas ao longo do tempo, seus processos, culturas e transformações.",
                     "Matemática", "Números, álgebra, geometria, estatística e raciocínio lógico.");
