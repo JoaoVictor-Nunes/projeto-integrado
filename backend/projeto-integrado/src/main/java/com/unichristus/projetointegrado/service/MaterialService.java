@@ -16,13 +16,11 @@ import com.unichristus.projetointegrado.domain.dto.material.LinkArquivoDTO;
 import com.unichristus.projetointegrado.domain.dto.material.MaterialRequestDTO;
 import com.unichristus.projetointegrado.domain.dto.material.MaterialResponseDTO;
 import com.unichristus.projetointegrado.domain.model.*;
-import com.unichristus.projetointegrado.exception.BusinessRuleException;
 import com.unichristus.projetointegrado.exception.ResourceNotFoundException;
 import com.unichristus.projetointegrado.repository.DisciplinaRepository;
 import com.unichristus.projetointegrado.repository.MaterialRepository;
 import com.unichristus.projetointegrado.service.ArquivoValidator.TipoArquivo;
 import com.unichristus.projetointegrado.service.ArquivoValidator.TipoImagem;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -129,7 +127,7 @@ public class MaterialService {
 
         // 2) Enviar os arquivos e 3) gravar no banco; se falhar, desfaz os envios
         List<String> enviados = new ArrayList<>();
-        Material salvo = materialRepository.save(material);
+        Material salvo;
         try {
             material.setArquivoPdfUrl(enviarArquivo(arquivo, tipoArquivo, enviados));
             material.setTamanhoMb(tamanhoEmMb(arquivo));
@@ -143,9 +141,6 @@ public class MaterialService {
         }
 
         // A partir daqui o material JÁ está no banco: nada abaixo apaga arquivos.
-        auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_CRIADO, salvo.getId(),
-                "Material adicionado: \"%s\" (%s)".formatted(salvo.getTitulo(), salvo.getAutor()));
-
         auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_CRIADO, salvo.getId(),
                 "Material adicionado: \"%s\" (%s)".formatted(salvo.getTitulo(), salvo.getAutor()));
         return toResponse(salvo);
@@ -228,17 +223,11 @@ public class MaterialService {
     @Transactional
     public void excluir(Long id) {
         Material material = materialRepository.findById(id).orElseThrow(() -> naoEncontrado(id));
-        String arquivo = material.getArquivoPdfUrl();
-        String capa = material.getCapaUrl();
+        material.setStatusAtivo(Boolean.FALSE);
+        materialRepository.save(material);
 
-        try {
-            materialRepository.delete(material);
-        } catch (DataIntegrityViolationException ex) {
-            throw new BusinessRuleException(
-                    "Não é possível excluir: o material possui registros vinculados (histórico ou favoritos).");
-        }
         auditoriaService.registrar(TipoEventoAuditoria.MATERIAL_EXCLUIDO, id,
-                "Material excluído: \"%s\" (%s)".formatted(material.getTitulo(), material.getAutor()));
+                "Material inativado: \"%s\" (%s)".formatted(material.getTitulo(), material.getAutor()));
     }
     /** Reativa um material previamente inativado. */
     @Transactional
