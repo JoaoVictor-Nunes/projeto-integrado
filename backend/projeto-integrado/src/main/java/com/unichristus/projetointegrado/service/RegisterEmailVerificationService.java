@@ -75,14 +75,14 @@ public class RegisterEmailVerificationService {
 
         if (registration == null || registration.expiresAt().isBefore(LocalDateTime.now())) {
             pending.remove(normalizedEmail);
-            throw new org.springframework.security.authentication.BadCredentialsException("Código inválido ou expirado.");
+            throw new BusinessRuleException("Código inválido ou expirado.");
         }
 
         synchronized (registration) {
             if (!registration.code().equals(code)) {
                 registration.incrementAttempts();
                 if (registration.attempts() >= MAX_ATTEMPTS) pending.remove(normalizedEmail);
-                throw new org.springframework.security.authentication.BadCredentialsException("Código inválido ou expirado.");
+                throw new BusinessRuleException("Código inválido ou expirado.");
             }
 
             if (userRepository.existsByEmail(normalizedEmail)) {

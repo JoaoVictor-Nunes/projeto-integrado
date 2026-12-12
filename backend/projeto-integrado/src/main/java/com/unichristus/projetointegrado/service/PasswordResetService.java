@@ -1,9 +1,9 @@
 package com.unichristus.projetointegrado.service;
 
 import com.unichristus.projetointegrado.repository.UserRepository;
+import com.unichristus.projetointegrado.exception.BusinessRuleException;
 import com.unichristus.projetointegrado.exception.InvalidPasswordException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -60,7 +60,7 @@ public class PasswordResetService {
 
         if (resetCode == null || resetCode.expiraEm().isBefore(LocalDateTime.now())) {
             pendingCodes.remove(normalizedEmail);
-            throw new BadCredentialsException("Código inválido ou expirado.");
+            throw new BusinessRuleException("Código inválido ou expirado.");
         }
 
         synchronized (resetCode) {
@@ -69,7 +69,7 @@ public class PasswordResetService {
                 if (resetCode.attempts() >= MAX_ATTEMPTS) {
                     pendingCodes.remove(normalizedEmail);
                 }
-                throw new BadCredentialsException("Código inválido ou expirado.");
+                throw new BusinessRuleException("Código inválido ou expirado.");
             }
 
             String resetToken = UUID.randomUUID().toString();
@@ -85,13 +85,13 @@ public class PasswordResetService {
         if (resetCode == null || resetCode.expiraEm().isBefore(LocalDateTime.now())
                 || !resetCode.isVerified() || !resetToken.equals(resetCode.resetToken())) {
             pendingCodes.remove(normalizedEmail);
-            throw new BadCredentialsException("Sessão de recuperação inválida ou expirada.");
+            throw new BusinessRuleException("Sessão de recuperação inválida ou expirada.");
         }
 
         validarSenha(novaSenha);
 
         var user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new BadCredentialsException("Sessão de recuperação inválida ou expirada."));
+                .orElseThrow(() -> new BusinessRuleException("Sessão de recuperação inválida ou expirada."));
 
         user.setSenhaHash(passwordEncoder.encode(novaSenha));
         userRepository.save(user);
