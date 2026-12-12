@@ -23,9 +23,9 @@ const ITENS_BASE = [
 
 /** Itens extras, visíveis somente para ADMIN. */
 const ITENS_ADMIN = [
-  { label: 'Central de Admin', path: '/admin/dashboard', Icon: AdminPanelSettingsOutlinedIcon },
+  { label: 'Central de Admin', path: '/admin/estatisticas', Icon: AdminPanelSettingsOutlinedIcon },
   { label: 'Gerenciar Usuários', path: '/admin/usuarios', Icon: GroupOutlinedIcon },
-  { label: 'Gerenciar Livros', path: '/admin/livros', Icon: CollectionsBookmarkOutlinedIcon },
+  { label: 'Gerenciar Livros', path: '/admin/acervo', Icon: CollectionsBookmarkOutlinedIcon },
   { label: 'Logs da aplicação', path: '/admin/logs', Icon: ReceiptLongOutlinedIcon },
 ];
 
